@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL } from '../legal';
+import { CONTACT_EMAIL, POWERED_BY_URL } from '../legal';
 
 const LINKS: Record<string, { label: string; href: string }[]> = {
   Product: [
@@ -32,9 +32,6 @@ export default function Footer() {
                 <a href={`mailto:${CONTACT_EMAIL}`} className="flex items-center gap-2 text-[13px] text-white/60 hover:text-white transition-colors">
                   <span className="text-sky-3">✉</span> {CONTACT_EMAIL}
                 </a>
-                <a href="tel:+919999999999" className="flex items-center gap-2 text-[13px] text-white/60 hover:text-white transition-colors">
-                  <span className="text-sky-3">📞</span> +91 99999 99999
-                </a>
                 <p className="flex items-center gap-2 text-[13px] text-white/60">
                   <span className="text-sky-3">📍</span> Pune, Maharashtra, India
                 </p>
@@ -63,7 +60,8 @@ export default function Footer() {
           {/* Divider */}
           <div className="border-t border-white/10 pt-6 flex flex-col md:flex-row items-center justify-between gap-3">
             <p className="text-[12.5px] text-white/40">
-              © {new Date().getFullYear()} Covershift. All rights reserved.
+              Powered by{' '}
+              <a href={POWERED_BY_URL} target="_blank" rel="noopener noreferrer" className="text-white/70 hover:text-white underline-offset-2 hover:underline">SITSolutions</a>
             </p>
             <div className="flex items-center gap-1 text-[12.5px] text-white/40">
               <span className="w-2 h-2 rounded-full bg-success inline-block mr-1" />

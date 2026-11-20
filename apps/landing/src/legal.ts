@@ -69,3 +69,8 @@ export const LEGAL_PAGES: LegalPage[] = [
     ],
   },
 ];
+
+// Outbound links used by the landing page buttons.
+export const LOGIN_URL = 'https://app.covershift.in/login';
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.covershift.mobile';
+export const POWERED_BY_URL = 'https://sitsolutions.co';

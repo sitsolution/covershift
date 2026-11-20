@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { LOGIN_URL } from '../legal';
 
 const NAV_LINKS = [
   { label: 'Features',     href: '/#features'   },
@@ -52,20 +53,10 @@ export default function Navbar() {
         {/* Desktop CTAs */}
         <div className="hidden md:flex items-center gap-3">
           <a
-            href="#"
-            className={`text-[13px] font-bold px-4 py-[8px] rounded-[9px] border-[1.5px] transition-colors ${
-              scrolled
-                ? 'border-navy text-navy hover:bg-sky'
-                : 'border-white/50 text-white hover:border-white hover:bg-white/10'
-            }`}
-          >
-            Sign In
-          </a>
-          <a
-            href="#"
+            href={LOGIN_URL}
             className="text-[13px] font-bold px-4 py-[8px] rounded-[9px] bg-sky-3 text-white hover:bg-navy-2 transition-colors"
           >
-            Get Started Free
+            Sign In
           </a>
         </div>
 
@@ -95,11 +86,8 @@ export default function Navbar() {
             </a>
           ))}
           <div className="flex flex-col gap-3 mt-4">
-            <a href="#" className="text-center text-[13px] font-bold py-[10px] rounded-[9px] border-[1.5px] border-navy text-navy">
+            <a href={LOGIN_URL} className="text-center text-[13px] font-bold py-[10px] rounded-[9px] bg-navy text-white">
               Sign In
-            </a>
-            <a href="#" className="text-center text-[13px] font-bold py-[10px] rounded-[9px] bg-navy text-white">
-              Get Started Free
             </a>
           </div>
         </div>
