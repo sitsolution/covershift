@@ -15,6 +15,23 @@ export interface RegisterData extends TokenData {
   debugOtp?: string | null;
 }
 
+export type SocialSignupForm = {
+  idToken: string;
+  role: string;
+  phone?: string;
+  licenseNumber?: string;
+  regNumber?: string;
+  certNumber?: string;
+  idProof?: string;
+  specialty?: string;
+  certifyingBody?: string;
+  workArea?: string;
+  experience?: string;
+  facilityName?: string;
+  facilityType?: string;
+  city?: string;
+};
+
 const authService = {
   login: async (email: string, password: string): Promise<TokenData> => {
     const { data } = await api.post('/auth/login', { email, password });
@@ -162,27 +179,24 @@ const authService = {
     await api.post('/auth/logout');
   },
 
+  appleAuth: async (identityToken: string, fullName?: string): Promise<TokenData | { needsRegistration: true; googleEmail: string; googleName: string }> => {
+    const { data } = await api.post('/auth/apple', { identityToken, fullName });
+    return data;
+  },
+
+  // Same profile fields as googleSignup, plus the name Apple shared (or the
+  // user typed, since Apple shares it only on the first sign-in).
+  appleSignup: async ({ idToken, ...form }: SocialSignupForm & { fullName: string }): Promise<TokenData> => {
+    const { data } = await api.post('/auth/apple-signup', { ...form, identityToken: idToken });
+    return data;
+  },
+
   googleAuth: async (idToken: string): Promise<TokenData | { needsRegistration: true; googleEmail: string; googleName: string }> => {
     const { data } = await api.post('/auth/google', { idToken });
     return data;
   },
 
-  googleSignup: async (form: {
-    idToken: string;
-    role: string;
-    phone?: string;
-    licenseNumber?: string;
-    regNumber?: string;
-    certNumber?: string;
-    idProof?: string;
-    specialty?: string;
-    certifyingBody?: string;
-    workArea?: string;
-    experience?: string;
-    facilityName?: string;
-    facilityType?: string;
-    city?: string;
-  }): Promise<TokenData> => {
+  googleSignup: async (form: SocialSignupForm): Promise<TokenData> => {
     const { data } = await api.post('/auth/google-signup', form);
     return data;
   },

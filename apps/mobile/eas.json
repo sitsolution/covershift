@@ -11,14 +11,16 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.covershift.in/api/v1",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "964603226312-fsgjgqhnpdemm17412i5jnpktghcomh5.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "964603226312-fsgjgqhnpdemm17412i5jnpktghcomh5.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "964603226312-88tnonkbgk20193ulrj67asc8goj0cpv.apps.googleusercontent.com"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.covershift.in/api/v1",
-        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "964603226312-fsgjgqhnpdemm17412i5jnpktghcomh5.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "964603226312-fsgjgqhnpdemm17412i5jnpktghcomh5.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "964603226312-88tnonkbgk20193ulrj67asc8goj0cpv.apps.googleusercontent.com"
       }
     }
   }

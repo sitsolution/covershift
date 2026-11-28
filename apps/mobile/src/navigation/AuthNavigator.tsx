@@ -23,7 +23,8 @@ export type AuthStackParamList = {
   Login: undefined;
   ForgotPassword: undefined;
   OTPVerification: { email: string; debugOtp?: string | null };
-  GoogleSignup: { googleEmail: string; googleName: string; idToken: string };
+  // Also used after Sign in with Apple; idToken is then Apple's identity token.
+  GoogleSignup: { googleEmail: string; googleName: string; idToken: string; provider?: 'google' | 'apple' };
 };
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();

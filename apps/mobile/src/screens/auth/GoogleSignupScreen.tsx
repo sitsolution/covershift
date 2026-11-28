@@ -40,7 +40,10 @@ const FACILITY_TYPES = [
 ];
 
 export default function GoogleSignupScreen({ navigation, route }: Props) {
-  const { googleEmail, googleName, idToken } = route.params;
+  const { googleEmail, googleName, idToken, provider = 'google' } = route.params;
+  // Apple shares the name only on the first sign-in, so ask for it if missing.
+  const askName = provider === 'apple' && !googleName;
+  const [fullName, setFullName] = useState(googleName);
   const { saveTokens } = useAuth();
   const [loading, setLoading] = useState(false);
   const [role, setRole] = useState('');
@@ -72,6 +75,7 @@ export default function GoogleSignupScreen({ navigation, route }: Props) {
     setToast({ visible: true, message, type });
 
   const handleSubmit = async () => {
+    if (askName && !fullName.trim()) { showToast('Please enter your full name'); return; }
     if (!role) { showToast('Please select your role'); return; }
     if (!phone) { showToast('Phone number is required'); return; }
 
@@ -105,7 +109,9 @@ export default function GoogleSignupScreen({ navigation, route }: Props) {
 
     setLoading(true);
     try {
-      const data = await authService.googleSignup(form);
+      const data = provider === 'apple'
+        ? await authService.appleSignup({ ...form, fullName: fullName.trim() })
+        : await authService.googleSignup(form);
       await saveTokens({
         accessToken: data.accessToken,
         refreshToken: data.refreshToken,
@@ -115,6 +121,12 @@ export default function GoogleSignupScreen({ navigation, route }: Props) {
       });
     } catch (err: any) {
       const detail = err?.response?.data?.detail;
+      if (err?.response?.status === 401) {
+        // The sign-in token expired (Apple's lasts 10 minutes); start again.
+        showToast('Your sign-in has expired. Please sign in again.');
+        setTimeout(() => navigation.goBack(), 1500);
+        return;
+      }
       showToast(typeof detail === 'string' ? detail : 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
@@ -128,10 +140,14 @@ export default function GoogleSignupScreen({ navigation, route }: Props) {
         <Text style={styles.heading}>Complete your profile</Text>
         <Text style={styles.subtitle}>Signed in as <Text style={styles.email}>{googleEmail}</Text></Text>
 
-        <View style={styles.googleInfo}>
-          <Text style={styles.googleName}>{googleName}</Text>
-          <Text style={styles.googleEmail}>{googleEmail}</Text>
-        </View>
+        {askName ? (
+          <Input label="Full Name" value={fullName} onChangeText={setFullName} placeholder="Your full name" />
+        ) : (
+          <View style={styles.googleInfo}>
+            <Text style={styles.googleName}>{googleName}</Text>
+            <Text style={styles.googleEmail}>{googleEmail}</Text>
+          </View>
+        )}
 
         <PickerField
           label="I am a"

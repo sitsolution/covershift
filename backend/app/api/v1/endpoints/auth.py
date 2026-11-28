@@ -22,9 +22,12 @@ from app.schemas.auth import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
     ForgotPasswordResponse,
+    AppleAuthRequest,
+    AppleSignupRequest,
     GoogleAuthRequest,
     GoogleNeedsRegistrationResponse,
     GoogleSignupRequest,
+    SocialSignupFields,
     LoginRequest,
     OtpSentResponse,
     RefreshRequest,
@@ -349,13 +352,12 @@ def _google_identity(id_token: str) -> tuple[str, str]:
     return claims.get("email", ""), claims.get("name", "")
 
 
-@router.post("/google", response_model=TokenResponse | GoogleNeedsRegistrationResponse)
-def google_auth(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
-    """Sign in with Google. Returns JWT if user exists, else needsRegistration payload."""
-    email, full_name = _google_identity(payload.id_token)
-
+def _social_login(db: Session, email: str, full_name: str, provider: str):
+    """Log in the user with this verified email, or tell the app to collect
+    the rest of the profile. (The response keeps its google* field names
+    because the app already reads them; they carry Apple details too.)"""
     if not email:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Google account has no email")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{provider} account has no email")
 
     user = db.query(User).filter(User.email == email).first()
     if user:
@@ -368,14 +370,12 @@ def google_auth(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
     return GoogleNeedsRegistrationResponse(google_email=email, google_name=full_name)
 
 
-@router.post("/google-signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def google_signup(payload: GoogleSignupRequest, db: Session = Depends(get_db)):
-    """Complete registration for new Google users after role selection."""
+def _social_signup(db: Session, payload: SocialSignupFields, email: str, full_name: str, provider: str) -> TokenResponse:
+    """Create the account for a new Google or Apple user."""
     import secrets as _secrets
-    email, full_name = _google_identity(payload.id_token)
 
     if not email:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Google account has no email")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{provider} account has no email")
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
     if payload.phone and db.query(User).filter(User.phone == payload.phone).first():
@@ -420,6 +420,93 @@ def google_signup(payload: GoogleSignupRequest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     return TokenResponse(**_token_response(user))
+
+
+@router.post("/google", response_model=TokenResponse | GoogleNeedsRegistrationResponse)
+def google_auth(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
+    """Sign in with Google. Returns JWT if user exists, else needsRegistration payload."""
+    email, full_name = _google_identity(payload.id_token)
+    return _social_login(db, email, full_name, "Google")
+
+
+@router.post("/google-signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+def google_signup(payload: GoogleSignupRequest, db: Session = Depends(get_db)):
+    """Complete registration for new Google users after role selection."""
+    email, full_name = _google_identity(payload.id_token)
+    return _social_signup(db, payload, email, full_name, "Google")
+
+
+APPLE_ISSUER = "https://appleid.apple.com"
+APPLE_KEYS_URL = "https://appleid.apple.com/auth/keys"
+_apple_keys: dict = {"keys": [], "fetched": 0.0}
+
+
+def _apple_public_key(kid: str) -> dict | None:
+    """Apple's signing key with this id. Apple rotates keys, so an unknown id
+    triggers a refetch (at most once a minute)."""
+    import time
+
+    import httpx
+
+    def find():
+        return next((k for k in _apple_keys["keys"] if k.get("kid") == kid), None)
+
+    key = find()
+    if key is None and time.time() - _apple_keys["fetched"] > 60:
+        try:
+            resp = httpx.get(APPLE_KEYS_URL, timeout=10)
+            resp.raise_for_status()
+        except httpx.HTTPError:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Could not reach Apple, please try again")
+        _apple_keys.update(keys=resp.json().get("keys", []), fetched=time.time())
+        key = find()
+    return key
+
+
+def _apple_identity(identity_token: str) -> str:
+    """Email from an Apple identity token, after checking Apple signed it for
+    *our* app. The email may be an Apple private-relay address; it stays the
+    same for this user and app, so it identifies the account."""
+    from jose import JWTError, jwt
+
+    invalid = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Apple token")
+    if not settings.apple_client_ids:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Apple sign-in is not available")
+    try:
+        kid = jwt.get_unverified_header(identity_token).get("kid")
+    except JWTError:
+        raise invalid
+    key = _apple_public_key(kid) if kid else None
+    if key is None:
+        raise invalid
+    try:
+        # Audience is checked below, against every accepted bundle ID.
+        claims = jwt.decode(identity_token, key, algorithms=["RS256"], issuer=APPLE_ISSUER,
+                            options={"verify_aud": False})
+    except JWTError:
+        raise invalid
+    if claims.get("aud") not in settings.apple_client_ids:
+        raise invalid
+    if str(claims.get("email_verified", "true")).lower() != "true":
+        raise invalid
+    return claims.get("email", "")
+
+
+@router.post("/apple", response_model=TokenResponse | GoogleNeedsRegistrationResponse)
+def apple_auth(payload: AppleAuthRequest, db: Session = Depends(get_db)):
+    """Sign in with Apple. Returns JWT if user exists, else needsRegistration payload."""
+    email = _apple_identity(payload.identity_token)
+    return _social_login(db, email, (payload.full_name or "").strip(), "Apple")
+
+
+@router.post("/apple-signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+def apple_signup(payload: AppleSignupRequest, db: Session = Depends(get_db)):
+    """Complete registration for new Apple users after role selection."""
+    email = _apple_identity(payload.identity_token)
+    full_name = (payload.full_name or "").strip()
+    if not full_name:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter your full name")
+    return _social_signup(db, payload, email, full_name, "Apple")
 
 
 @router.post("/logout", response_model=MessageResponse)

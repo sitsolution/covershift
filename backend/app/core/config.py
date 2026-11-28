@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     # only accepts tokens whose audience is listed here. Empty = Google
     # sign-in is turned off.
     GOOGLE_CLIENT_IDS: str = ""
+    # Sign in with Apple: identity tokens are issued to the iOS bundle ID, and
+    # the API only accepts tokens whose audience is listed here.
+    APPLE_CLIENT_IDS: str = "com.covershift.mobile"
 
     # ── Business rules ────────────────────────────────────────────────────────
     # How close to shift start a confirmed application may still be cancelled.
@@ -85,6 +88,10 @@ class Settings(BaseSettings):
     @property
     def google_client_ids(self) -> List[str]:
         return self._split_csv(self.GOOGLE_CLIENT_IDS)
+
+    @property
+    def apple_client_ids(self) -> List[str]:
+        return self._split_csv(self.APPLE_CLIENT_IDS)
 
     @property
     def allowed_upload_types(self) -> List[str]:

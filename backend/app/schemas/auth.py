@@ -204,8 +204,15 @@ class GoogleNeedsRegistrationResponse(CamelModel):
     google_name: str
 
 
-class GoogleSignupRequest(CamelModel):
-    id_token: str
+class AppleAuthRequest(CamelModel):
+    identity_token: str
+    # Apple shares the name only on the very first sign-in, and only with the
+    # app, not in the token, so the app passes it along.
+    full_name: Optional[str] = None
+
+
+class SocialSignupFields(CamelModel):
+    """Profile details a new Google or Apple user fills in after signing in."""
     role: UserRole
     phone: Optional[str] = None
     license_number: Optional[str] = None
@@ -227,3 +234,12 @@ class GoogleSignupRequest(CamelModel):
     @property
     def classification(self) -> Optional[str]:
         return self.specialty or self.certifying_body or self.work_area
+
+
+class GoogleSignupRequest(SocialSignupFields):
+    id_token: str
+
+
+class AppleSignupRequest(SocialSignupFields):
+    identity_token: str
+    full_name: Optional[str] = None

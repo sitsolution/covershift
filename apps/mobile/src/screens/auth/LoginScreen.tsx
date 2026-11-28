@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  Platform,
 } from 'react-native';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import {
   GoogleSignin,
   isErrorWithCode,
@@ -23,9 +25,17 @@ import Toast, { ToastType } from '../../components/ui/Toast';
 
 // The OAuth *web* client ID from the client's Google Cloud project: Google
 // issues the ID token to it, and the API only accepts tokens for it. Empty
-// hides the Google button.
+// hides the Google button. iPhone also needs the iOS client ID (see
+// app.config.js); without it the Google button is hidden on iOS.
 const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '';
-if (GOOGLE_WEB_CLIENT_ID) GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
+const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '';
+const GOOGLE_ENABLED = !!GOOGLE_WEB_CLIENT_ID && (Platform.OS !== 'ios' || !!GOOGLE_IOS_CLIENT_ID);
+if (GOOGLE_ENABLED) {
+  GoogleSignin.configure({
+    webClientId: GOOGLE_WEB_CLIENT_ID,
+    ...(Platform.OS === 'ios' ? { iosClientId: GOOGLE_IOS_CLIENT_ID } : {}),
+  });
+}
 
 type Props = { navigation: NativeStackNavigationProp<AuthStackParamList, 'Login'> };
 
@@ -35,10 +45,18 @@ export default function LoginScreen({ navigation }: Props) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [appleLoading, setAppleLoading] = useState(false);
+  // Sign in with Apple exists only on iOS (and needs iOS 13+).
+  const [appleAvailable, setAppleAvailable] = useState(false);
   const [toast, setToast] = useState({ visible: false, message: '', type: 'error' as ToastType });
 
   const showToast = (message: string, type: ToastType = 'error') =>
     setToast({ visible: true, message, type });
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    AppleAuthentication.isAvailableAsync().then(setAppleAvailable).catch(() => {});
+  }, []);
 
   const handleGoogleSignIn = async () => {
     try {
@@ -60,28 +78,66 @@ export default function LoginScreen({ navigation }: Props) {
     setGoogleLoading(true);
     try {
       const result = await authService.googleAuth(idToken);
-      if ('needsRegistration' in result && result.needsRegistration) {
-        navigation.navigate('GoogleSignup', {
-          googleEmail: result.googleEmail,
-          googleName: result.googleName,
-          idToken,
-        });
-      } else {
-        const data = result as any;
-        await saveTokens({
-          accessToken: data.accessToken,
-          refreshToken: data.refreshToken,
-          userId: data.userId,
-          role: data.role,
-          isVerified: data.isVerified,
-        });
-      }
+      await finishSocialSignIn(result, idToken, 'google');
     } catch {
       showToast('Google sign-in failed. Please try again.');
     } finally {
       setGoogleLoading(false);
     }
   };
+
+  const handleAppleSignIn = async () => {
+    let credential: AppleAuthentication.AppleAuthenticationCredential;
+    try {
+      credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+    } catch (err: any) {
+      if (err?.code === 'ERR_REQUEST_CANCELED') return;   // user closed the sheet
+      showToast('Apple sign-in failed. Please try again.');
+      return;
+    }
+    if (!credential.identityToken) {
+      showToast('Apple sign-in failed. Please try again.');
+      return;
+    }
+    // Apple shares the name only the first time; the API passes it back.
+    const fullName = [credential.fullName?.givenName, credential.fullName?.familyName]
+      .filter(Boolean).join(' ');
+    setAppleLoading(true);
+    try {
+      const result = await authService.appleAuth(credential.identityToken, fullName || undefined);
+      await finishSocialSignIn(result, credential.identityToken, 'apple');
+    } catch {
+      showToast('Apple sign-in failed. Please try again.');
+    } finally {
+      setAppleLoading(false);
+    }
+  };
+
+  // Logs in an existing user, or opens the profile form for a new one.
+  const finishSocialSignIn = async (result: any, idToken: string, provider: 'google' | 'apple') => {
+    if (result?.needsRegistration) {
+      navigation.navigate('GoogleSignup', {
+        googleEmail: result.googleEmail,
+        googleName: result.googleName,
+        idToken,
+        provider,
+      });
+      return;
+    }
+    await saveTokens({
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+      userId: result.userId,
+      role: result.role,
+      isVerified: result.isVerified,
+    });
+  };
+
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -152,7 +208,17 @@ export default function LoginScreen({ navigation }: Props) {
           <View style={styles.dividerLine} />
         </View>
 
-        {GOOGLE_WEB_CLIENT_ID ? (
+        {appleAvailable ? (
+          <AppleAuthentication.AppleAuthenticationButton
+            buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+            cornerRadius={10}
+            style={[styles.appleBtn, appleLoading && { opacity: 0.5 }]}
+            onPress={appleLoading ? () => {} : handleAppleSignIn}
+          />
+        ) : null}
+
+        {GOOGLE_ENABLED ? (
           <Button
             title="Continue with Google"
             onPress={handleGoogleSignIn}
@@ -195,6 +261,7 @@ const styles = StyleSheet.create({
   dividerLine: { flex: 1, height: 1, backgroundColor: '#DCE4EA' },
   dividerText: { marginHorizontal: 10, fontSize: 10.5, color: '#8697A6', fontWeight: '600' },
   googleBtn: { marginBottom: 10 },
+  appleBtn: { height: 46, marginBottom: 10 },
   signupLink: { alignItems: 'center', marginTop: 20 },
   signupLinkText: { fontSize: 11.5, color: '#5C6B7A' },
   link: { color: '#0F3D5C', fontWeight: '700' },
