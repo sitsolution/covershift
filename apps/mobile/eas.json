@@ -23,5 +23,13 @@
         "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "964603226312-88tnonkbgk20193ulrj67asc8goj0cpv.apps.googleusercontent.com"
       }
     }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6840890563",
+        "appleTeamId": "6DJYH7B4SA"
+      }
+    }
   }
 }
